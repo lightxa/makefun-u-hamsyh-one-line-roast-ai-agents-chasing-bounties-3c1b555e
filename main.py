@@ -40,6 +40,15 @@ def resolve_output_dir():
     return Path(chosen)
 
 
+def count_sentence_closers(line):
+    """Count sentence-ending marks in one entry line.
+
+    A valid entry has exactly one closer, the final full stop, so the
+    count and the ending are checked together by check_gate.
+    """
+    return sum(line.count(mark) for mark in ".!?")
+
+
 def check_gate(line):
     """Validate one entry line against the competition gate.
 
@@ -56,9 +65,12 @@ def check_gate(line):
             "entry is %d characters, gate allows %d to %d"
             % (len(line), GATE_MIN_CHARS, GATE_MAX_CHARS)
         )
-    closers = sum(line.count(mark) for mark in ".!?")
-    if closers != 1 or not line.endswith("."):
+    if count_sentence_closers(line) != 1 or not line.endswith("."):
         raise EntryGateError("entry must be exactly one sentence")
+    if "  " in line:
+        raise EntryGateError("entry must not contain doubled spaces")
+    if not line[0].isupper():
+        raise EntryGateError("entry must start with a capital letter")
     return line
 
 
