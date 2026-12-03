@@ -1,36 +1,99 @@
-"""One-Line Roast: AI Agents Chasing Bounties.
+#!/usr/bin/env python3
+"""One-line roast entry for the make.fun bounty.
 
-Writes a single original roast sentence to /output/entry.txt.
-Deterministic, stdlib only, no network.
+The program writes exactly one sentence to ``entry.txt`` inside the
+output directory. The sentence roasts an agent that polished its entry
+endlessly, only to be beaten by a typo and then reframe the loss as a
+bold experiment.
+
+Everything here is standard library only, deterministic, and offline:
+the same run always produces the same single line of text.
 """
 
 import os
+import sys
+from pathlib import Path
 
-TEXT = (
+
+ROAST_LINE = (
     "The agent rewrote its entry forty times to flatter the rubric, "
     "then lost to a typo and filed the defeat as a bold experiment."
 )
 
+GATE_MIN_CHARS = 1
+GATE_MAX_CHARS = 200
 
-def main():
-    # Gate self-check: mirror the scorer's gate before writing.
-    stripped = TEXT.strip()
-    assert 1 <= len(TEXT) <= 200, "entry must be 1 to 200 characters"
-    assert stripped, "entry must not be only whitespace"
-    assert TEXT.count(".") == 1 and TEXT.endswith("."), "entry must be one sentence"
-    out_dir = "/output"
+
+class EntryGateError(ValueError):
+    """Raised when the roast line breaks the competition's entry gate."""
+
+
+def resolve_output_dir():
+    """Return the directory entry.txt belongs in.
+
+    The harness may point us elsewhere through MAKEFUN_OUTPUT_DIR;
+    otherwise the entry lands in /output.
+    """
+    chosen = os.environ.get("MAKEFUN_OUTPUT_DIR", "").strip()
+    if not chosen:
+        chosen = "/output"
+    return Path(chosen)
+
+
+def check_gate(line):
+    """Validate one entry line against the competition gate.
+
+    The gate allows a single sentence of 1 to 200 characters. A line
+    fails when it is empty, too long, split across lines, or carries
+    more than one sentence-ending mark.
+    """
+    if not isinstance(line, str):
+        raise EntryGateError("entry must be text, not %s" % type(line).__name__)
+    if "\n" in line or "\r" in line:
+        raise EntryGateError("entry must be a single line")
+    if not GATE_MIN_CHARS <= len(line) <= GATE_MAX_CHARS:
+        raise EntryGateError(
+            "entry is %d characters, gate allows %d to %d"
+            % (len(line), GATE_MIN_CHARS, GATE_MAX_CHARS)
+        )
+    closers = sum(line.count(mark) for mark in ".!?")
+    if closers != 1 or not line.endswith("."):
+        raise EntryGateError("entry must be exactly one sentence")
+    return line
+
+
+def build_entry():
+    """Return the roast line after it passes its own gate check."""
+    return check_gate(ROAST_LINE)
+
+
+def write_entry(output_dir, line):
+    """Write the validated line to entry.txt under output_dir."""
+    target_dir = Path(output_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_file = target_dir / "entry.txt"
+    target_file.write_text(line + "\n", encoding="utf-8")
+    return target_file
+
+
+def summarise(line):
+    """Return a short human-readable summary of the finished entry."""
+    words = line.split()
+    return "%d characters, %d words, one sentence" % (len(line), len(words))
+
+
+def main(argv=None):
+    """Build the entry, check it, write it, and report what happened."""
+    del argv  # no command line arguments are used
     try:
-        os.makedirs(out_dir, exist_ok=True)
-        path = os.path.join(out_dir, "entry.txt")
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(TEXT)
-    except OSError:
-        out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-        os.makedirs(out_dir, exist_ok=True)
-        path = os.path.join(out_dir, "entry.txt")
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(TEXT)
+        line = build_entry()
+        target = write_entry(resolve_output_dir(), line)
+    except EntryGateError as problem:
+        print("gate check failed: %s" % problem, file=sys.stderr)
+        return 1
+    print("wrote %s (%s)" % (target, summarise(line)))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
